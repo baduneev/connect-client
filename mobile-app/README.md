@@ -2,7 +2,8 @@
 
 Android-only Flutter/Kotlin project generated with Flutter 3.47.8, Dart 3.13.7.
 See [toolchains](../docs/development/toolchains.md) for the pinned SDKs.
-This folder owns the complete Android app, including Flutter and Kotlin.
+This folder owns the Android app, including Flutter and Kotlin. The repository
+also owns the independent `../native-engine/` C++ foundation.
 
 This is the application installed on the user's phone. Entry point:
 `lib/main.dart`; Android platform host: `android/`. It has its own `pubspec.yaml`,
@@ -25,9 +26,9 @@ pipeline. See [deployment boundaries](../docs/architecture/deployment.md).
 ## Local configuration
 
 This preview does not read `.env` files or call the backend. No mobile-specific
-`.env` or API base URL is required yet. The repository-root `.env.example` is for
-the backend and local services; database passwords and server private keys do not
-belong in the app. Client configuration will be added with backend integration.
+`.env` or API base URL is required yet. Backend configuration belongs to the
+separate server repository; database passwords and private keys do not belong
+in the app. Client configuration will be added with backend integration.
 
 ## UI preview
 
@@ -87,6 +88,7 @@ is unconfigured; debug keys cannot stand in for production signing.
 screens; `lib/models/` holds synthetic preview data; `lib/ui/` contains shared styling and widgets. `android/` contains the Kotlin host
 and Android lifecycle/build resources; `test/` contains widget tests.
 `.flutter-version`, `pubspec.yaml` and `pubspec.lock` belong to this component.
-The backend lives in `../backend/` and is a separate process. Shared API schemas
-live in `../contracts/`; portable media implementation belongs in
+The backend lives in [connect-server](https://github.com/bibekjoshi01/connect-server).
+The [pinned contract reference](../contracts/README.md) points to its canonical
+API schemas; portable media implementation belongs in
 `../native-engine/`. The native bridge will be introduced in a later stage.
