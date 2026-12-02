@@ -1,18 +1,15 @@
-# Client project rules
+# Client development guidance
 
-- Work stage by stage. The local UI preview is approved; repository separation authorizes no new auth, calling, media or security implementation. Follow `docs/development/stages.md` and request review for later stages.
-- Read `docs/architecture/overview.md` and `docs/development/stages.md` before changing architecture.
-- Keep Flutter presentation in `mobile-app`; continuous audio/network work belongs in native code.
-- Keep `native-engine` portable C++20, independent of Flutter, Android UI, account storage and the Go backend.
-- Keep Android lifecycle, Keystore, Telecom and audio routing behind Kotlin platform interfaces.
-- Do not use a WebRTC engine. Implement media only within reviewed stage scope.
-- Canonical versioned API contracts belong to `connect-server/contracts`. Follow the pinned contract in `contracts/README.md`; do not maintain a second authoritative schema.
-- Account authentication is distinct from media identity. Preserve one active device/session and server-side atomic revocation semantics when integration is approved.
-- Never invent crypto or compose an ad hoc handshake. Protocols, trust models and security changes require documented human approval before implementation.
-- Never commit secrets, private keys, credentials, tokens, audio or production configuration. Never disable TLS verification.
-- Server database credentials and TLS private keys must never enter the Android app.
-- Do not claim guaranteed incoming-call delivery under Android force-stop or platform restrictions.
-- Pin dependencies, keep logs free of sensitive data, validate inputs, bound resources and use timeouts.
-- Run relevant Makefile checks; report checks that could not run honestly.
-- Avoid placeholder modules and speculative abstractions. Document non-obvious decisions.
-- Do not provision paid services, deploy, publish releases or add account-takeover bypasses.
+Read [README.md](README.md) for commands and [docs/development.md](docs/development.md)
+for current behavior, toolchains and the pinned server API.
+
+- Keep Flutter presentation in `app/lib`, Android platform code in `app/android` and portable C++20 in `native/`.
+- Keep standard Flutter/CMake layouts and one root Makefile. Avoid speculative modules and abstractions.
+- The app is an in-memory UI preview; do not claim working authentication, audio, calls or native integration.
+- Canonical API schemas belong to `connect-server`. Coordinate API changes and update the reference pin deliberately.
+- Preserve the server's CIDN, session-expiry and atomic revocation rules when implementing integration. Preview hexadecimal IDs are not real CIDNs.
+- Keep Android lifecycle, Keystore and audio routing behind Kotlin interfaces. Native code must remain independent of Flutter, account storage and the Go backend.
+- Never commit or log secrets, tokens, credentials, private keys, audio or signing configuration. Server database credentials and TLS private keys must never enter the APK.
+- Never disable TLS verification, invent cryptography or add a WebRTC engine. Review media protocols and trust assumptions before implementation.
+- Pin dependencies, validate input, bound resources and use timeouts. Preserve bundled font licenses.
+- Run relevant root Makefile checks and report unavailable checks honestly. Backend/host tests do not establish physical-device acceptance or reliable incoming-call delivery.

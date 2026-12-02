@@ -1,23 +1,61 @@
 SHELL := /bin/bash
+.DEFAULT_GOAL := help
 FLUTTER ?= flutter
 DART ?= dart
 CLANG_FORMAT ?= clang-format
+ROOT_DIR := $(CURDIR)
+NATIVE_BUILD_DIR := $(ROOT_DIR)/.build/native
+CPP_FILES := $(shell find native/include native/src native/tests -type f \( -name '*.cpp' -o -name '*.hpp' \))
 
-.PHONY: help build check format native-build native-test native-check native-format native-format-check mobile-run mobile-deps mobile-check mobile-apk
+.PHONY: help deps run apk build check app-check format app-format native-build native-test native-check native-format native-format-check
 
 help:
-	@echo 'Connect client: mobile-app/ (Flutter/Kotlin), native-engine/ (portable C++20).'
-	@echo 'Commands: mobile-run, mobile-check, mobile-apk, native-check, build, check.'
+	@echo 'Run these commands from the connect-client root:'
+	@echo '  make deps          Resolve locked Flutter dependencies'
+	@echo '  make run           Run on a device/emulator (optional ARGS="-d DEVICE_ID")'
+	@echo '  make apk           Build the Android debug APK'
+	@echo '  make build         Build the native library and debug APK'
+	@echo '  make check         Check and test Flutter and native code'
+	@echo '  make app-check     Check Dart formatting, analyze and run widget tests'
+	@echo '  make format        Format Dart and C++ source'
+	@echo '  make native-build  Build the portable C++ library'
+	@echo '  make native-test   Build and run host C++ tests'
+	@echo '  make native-check  Check C++ formatting, build and run host tests'
 
-build: native-build mobile-apk
-check: native-check mobile-check
-format: native-format
-	$(MAKE) -C mobile-app format
+deps:
+	cd app && "$(FLUTTER)" pub get --enforce-lockfile
 
-mobile-run mobile-deps mobile-check mobile-apk:
-	$(MAKE) -C mobile-app $(patsubst mobile-%,%,$@)
+run: deps
+	cd app && "$(FLUTTER)" run $(ARGS)
 
-native-build native-test native-check native-format native-format-check:
-	@formatter="$(CLANG_FORMAT)"; \
-	if [[ "$$formatter" == */* && "$$formatter" != /* ]]; then formatter="$(CURDIR)/$$formatter"; fi; \
-	$(MAKE) -C native-engine $(patsubst native-%,%,$@) CLANG_FORMAT="$$formatter"
+apk: deps
+	cd app && "$(FLUTTER)" build apk --debug --no-pub
+
+build: native-build apk
+
+app-check: deps
+	cd app && "$(DART)" format --output=none --set-exit-if-changed lib test
+	cd app && "$(FLUTTER)" analyze --no-pub --fatal-infos
+	cd app && "$(FLUTTER)" test --no-pub
+
+check: native-check app-check
+
+app-format:
+	cd app && "$(DART)" format lib test
+
+format: native-format app-format
+
+native-build:
+	cmake -S native -B "$(NATIVE_BUILD_DIR)" -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+	cmake --build "$(NATIVE_BUILD_DIR)" --parallel
+
+native-test: native-build
+	ctest --test-dir "$(NATIVE_BUILD_DIR)" --output-on-failure
+
+native-format:
+	"$(CLANG_FORMAT)" -style=file:native/.clang-format -i $(CPP_FILES)
+
+native-format-check:
+	"$(CLANG_FORMAT)" -style=file:native/.clang-format --dry-run --Werror $(CPP_FILES)
+
+native-check: native-format-check native-test

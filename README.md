@@ -1,46 +1,71 @@
 # Connect Client
 
-Android client for Connect. This repository owns the Flutter/Kotlin app and the
-independently buildable portable C++ engine foundation.
+Android application built with Flutter/Kotlin and a portable C++ foundation.
+The Go API lives in [connect-server](https://github.com/bibekjoshi01/connect-server).
 
-```text
-mobile-app/       Flutter UI, Android Kotlin host, assets and widget tests
-native-engine/    Portable C++20 library, CMake and host smoke tests
-contracts/       Pinned reference to the server-owned API contract
-```
+The app currently runs an in-memory UI preview. It has no backend authentication,
+real calling, audio or native bridge. No server, PostgreSQL or `.env` is needed
+to build or explore the preview.
 
-The current Android app is an in-memory UI preview. Authentication integration,
-real calls and the native bridge remain pending. The native library currently
-provides build metadata and a linkage smoke test; it is not an implemented RTC engine.
-See the [screen inventory](mobile-app/README.md),
-[stage boundaries](docs/development/stages.md) and
-[split validation](docs/development/validation.md).
+## Setup
 
-## Develop
+Install Flutter **3.47.8** (bundled Dart **3.13.7**), JDK **21** and the Android SDK:
+platform **36**, build-tools **36.0.0**, NDK **28.2.13676358**.
+Put Flutter/Dart on `PATH` and configure `JAVA_HOME` and `ANDROID_HOME`.
+Run `flutter doctor` to verify your setup.
 
-Install the [pinned toolchains](docs/development/toolchains.md), then from this root:
+For native development, install a C++20 compiler, CMake **3.22+**, CTest and
+clang-format **21.1.8**. Python is optional for installing the pinned formatter:
 
 ```bash
-make mobile-run
-make mobile-check mobile-apk
-make native-check
+python3 -m venv .tools/format
+.tools/format/bin/python -m pip install -r native/tooling/requirements.txt
 ```
 
-The debug APK is `mobile-app/build/app/outputs/flutter-apk/app-debug.apk`.
-Builds need no Go backend checkout, PostgreSQL, database credentials or server `.env`.
-No app runtime `.env` or API endpoint is consumed by the preview yet.
+## Run and build
 
-## Server boundary
+Run commands from this repository's root with an emulator running or a phone connected:
 
-[connect-server](https://github.com/bibekjoshi01/connect-server) owns the Go API,
-PostgreSQL migrations, server configuration, deployment and canonical OpenAPI.
-The client team follows the [pinned API reference](contracts/README.md). When
-integration is approved, the app will connect to the agreed HTTPS endpoint;
-server passwords and private keys must never be packaged in the APK.
+```bash
+make run
+make run ARGS="-d DEVICE_ID"  # Choose a device, if needed
+make apk
+```
 
-The mobile/native team owns Android lifecycle and media integration. The server
-team owns backend operations and later TURN hosting. API and media-security
-contracts require coordination before either team changes their boundary.
+The debug APK is `app/build/app/outputs/flutter-apk/app-debug.apk`.
+Release signing and publishing are not configured.
 
-Client source history was extracted from the original repository's `mobile-app/`
-and `native-engine/` paths. Server source and private local state were not copied.
+## Commands
+
+```bash
+make help         # List commands
+make deps         # Resolve locked Flutter dependencies
+make run          # Launch the Android app
+make apk          # Build the debug APK
+make app-check    # Dart formatting, analyzer and widget tests
+make native-test  # Build and run portable C++ tests
+make check        # Check and test both components
+make build        # Build the native library and debug APK
+make format       # Format Dart and C++ source
+```
+
+If you installed the formatter above, pass its absolute path:
+
+```bash
+make native-check CLANG_FORMAT="$PWD/.tools/format/bin/clang-format"
+```
+
+## Layout
+
+```text
+app/                 Flutter project, assets, Android host and widget tests
+  lib/               Dart application code
+  android/           Kotlin host and Android build configuration
+  test/              Flutter widget tests
+native/              Portable C++ library, CMake and host tests
+docs/development.md  Current behavior, API reference and development notes
+Makefile             All development commands
+```
+
+Read [development notes](docs/development.md) before adding integration or changing
+build configuration. [AGENTS.md](AGENTS.md) contains concise coding-agent guidance.
