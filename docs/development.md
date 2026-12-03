@@ -1,74 +1,87 @@
 # Development notes
 
-## Code ownership
+## Ownership and behavior
 
-`app/lib/app` owns navigation and in-memory state; `screens` contains views,
-`models` holds preview data, and `ui` contains shared widgets and styling.
-`app/android` is the Kotlin platform host. Flutter's `lib/`, `test/`, assets,
-`pubspec.yaml` and lockfile stay together in `app/`.
+`app/lib/auth` owns the v1 HTTP client, session controller, typed account responses
+and secure-storage adapter. `app/lib/app` owns navigation and lifecycle polling;
+`screens` holds account forms, dialer/call previews and settings; `models` holds
+local preference state; `ui` contains shared widgets. `native/` is an independent C++20
+build/linkage foundation, with no media or Flutter bridge yet.
 
-`native/` is a standalone C++20/CMake static library with public headers in
-`include/`, implementation in `src/` and host tests in `tests/`. It currently
-provides build metadata and a linkage smoke test only. It has no audio, network,
-Flutter bridge or dependency on account storage or the backend.
+Account signup, CIDN/password login, profile fetch/rename, logout, recovery,
+password changes and code replacement use the server. Signup/recovery/replacement
+show ten codes and require save acknowledgement. Codes and passwords are never
+persisted by the app. Sessions are stored as one encrypted, origin-scoped record
+using `flutter_secure_storage` (Android Keystore-backed encryption). Backup and
+device transfer are excluded. Android blocks screenshots/recents capture and marks
+explicitly copied recovery codes as sensitive; users must still store copies safely.
 
-Keep Flutter focused on presentation. Android lifecycle, Keystore and audio
-routing belong behind Kotlin interfaces; continuous media work belongs in the
-portable native library. Build the library directly with CMake when needed;
-it does not require Flutter.
+The app verifies sessions before restoring home, checks their original expiry,
+and validates on resume and every 30 seconds in the foreground. A server 401 from
+profile/logout/rename invalidates the session. Password endpoints also use 401 for
+incorrect current passwords: verify `/v1/me` before deciding to sign out. Network
+outages do not erase a saved session. No refresh tokens, sliding expiry or automatic
+mutation retries exist. Late profile results cannot overwrite a newer auth mutation.
+A failed secure-storage write keeps the current session and signup codes in memory
+and warns that login will be needed after restart; there is no plaintext fallback.
 
-## Current preview
+The signed-in home contains only the CIDN dialer and a settings button. Favorites,
+recents, contacts, contact editing and blocking are not part of the app. Dialer input,
+call controls and notification/sound preferences are local preview state and reset
+on restart/logout. CIDNs throughout the UI are ten-digit strings.
+No calls, sounds, microphone access or notifications are implemented. Native code
+must remain independent of account storage. Retain the bundled Inter font license.
 
-Welcome/profile setup, sample recents/contacts, favorites, search, contact editing,
-keypad, call-state previews and settings operate locally. State resets when the
-process restarts. Profile validation does not create an account or check username
-availability. Call controls, blocking and notification preferences change preview
-state only; they do not place calls, play audio or request permissions.
+## Server contract and configuration
 
-The preview uses fictional **32-character hexadecimal Call IDs**, which differ
-from the server's **ten-digit CIDNs**. Resolve this UI/API mismatch when implementing
-auth integration; do not present preview IDs as real account identities.
+Canonical contracts live in `connect-server`; do not duplicate a master schema.
+This integration adopts account API **v1**, document version **1.0.0**, at revision
+`3b2ea0b4c019e23ed895bffdc6762e738b0602d7`:
 
-Inter fonts are bundled for offline use; retain [their license](../app/assets/fonts/Inter-LICENSE.txt).
-Widget tests exercise navigation, validation, contact changes, call states,
-appearance and small screens with enlarged text. Manual checks should cover those
-flows on an emulator/phone, including clipboard input, landscape, restart and reset.
-Automated tests do not establish physical-device or real-calling acceptance.
+- [Accounts API](https://github.com/bibekjoshi01/connect-server/blob/3b2ea0b4c019e23ed895bffdc6762e738b0602d7/contracts/rest/accounts-v1.openapi.yaml)
 
-## Server API boundary
+The default origin is `https://connect.bibekjoshi01.com.np`. Set a public origin
+with `make run API_BASE_URL=https://...` or `make apk API_BASE_URL=https://...`.
+Flutter receives it through `--dart-define=API_BASE_URL=...`; no mobile `.env` is
+needed. Credentials, database URLs and private TLS keys must never enter the APK.
+Origin changes use separate secure session records so tokens cannot cross servers.
 
-Canonical schemas live in `connect-server`; do not maintain a second master copy.
-The current client reference is account API **v2**, document version **2.0.0**,
-at server revision `25bb8d059ac2393f2b9af9d301c4cc5493f3ea1f`:
+Release/profile builds require HTTPS. Debug builds also allow loopback HTTP and
+Android emulator `10.0.2.2`, for example:
 
-- [Pinned accounts API](https://github.com/bibekjoshi01/connect-server/blob/25bb8d059ac2393f2b9af9d301c4cc5493f3ea1f/contracts/rest/accounts-v2.openapi.yaml)
-- [Pinned operational API](https://github.com/bibekjoshi01/connect-server/blob/25bb8d059ac2393f2b9af9d301c4cc5493f3ea1f/contracts/rest/health-v1.openapi.yaml)
+```bash
+make run API_BASE_URL=http://10.0.2.2:8080
+```
 
-Update this pin deliberately with the server team when adopting API changes.
-Integration must preserve permanent CIDNs, renameable usernames, one active
-session, seven-day absolute expiry and code-only recovery. Use verified HTTPS
-and platform-backed secure storage with backup exclusion. Server database
-credentials and TLS private keys must never enter the app. Authentication does
-not establish peer media identity; calling/media protocols need separate design.
-There is no runtime API URL configuration yet.
+Use the server's development mode for that local route. TLS verification is never
+disabled. HTTP requests have a 5-second connection timeout, 15-second total deadline,
+64 KiB response limit, no redirects, no automatic retries, and sanitized errors.
+Timeouts can happen after a server-side write; do not assume the action was undone.
+Authentication does not establish peer media identity; calling needs separate design.
 
-## Build and checks
+## Build and validation
 
-Flutter is pinned in `app/.flutter-version`; dependencies in `app/pubspec.lock`.
-The Android build pins Gradle **9.3.1**, AGP **9.1.0** and Kotlin **2.4.0**.
-Keep those versions consistent with the SDKs in the root README. Ignored
-`app/android/local.properties` holds machine-specific SDK paths; regenerate it
-with Flutter if you move the checkout or SDK. Never commit signing credentials.
+Toolchain and commands are in the root README/Makefile. Flutter is pinned in
+`app/.flutter-version`, Dart dependencies in `app/pubspec.lock`. Android pins Gradle
+9.3.1, AGP 9.1.0 and Kotlin 2.4.0. Ignored `app/android/local.properties` contains
+machine-specific SDK paths. Never commit signing credentials. Release signing and
+publishing remain unconfigured.
 
-Run `make app-check` for Dart changes, `make apk` for Android/build changes and
-`make native-check` for C++ changes. `make check` runs both component checks.
-The formatter version is pinned in `native/tooling/requirements.txt`.
-For SDKs outside `PATH`, pass absolute `FLUTTER` and `DART` executable paths.
-Native host build output goes into `.build/native/`; Android output stays under
-`app/build/`. Old ignored build caches may contain paths from earlier checkouts;
-use a fresh native build directory or `flutter clean` in `app/` if required.
+Run `make app-check` for Dart changes and `make apk` for Android/build changes.
+Transport tests run the actual Dart client/controller against loopback HTTP fixtures
+based on the pinned contract; screen tests inject fake account responses. Neither
+establishes production or physical-device acceptance. Host/native checks use
+`make native-check`; Android lint and native cross-compilation are also configured
+in `.github/workflows/validate.yml`.
 
-Android native cross-compilation is checked separately in `.github/workflows/validate.yml`.
-Host C++ tests do not prove Android integration. Release signing, native packaging,
-backend auth, signaling, media and incoming-call lifecycle are not implemented.
-Android force-stop/platform restrictions prevent guaranteed incoming-call delivery.
+Android CI uses `:app:lintDebug` to validate the application. Running unqualified
+`lintDebug` also runs each third-party plugin's standalone checks. Secure storage
+11.2.0 currently reports missing-permission/API-level errors in its optional
+biometric implementation under those standalone checks. This app uses its default
+RSA-OAEP/AES-GCM storage, not biometric authentication; no biometric permission or
+lint suppression was added. Recheck the plugin's biometric path before enabling it.
+
+Follow README's manual auth flow on Android, including process restart, two devices,
+network loss, incorrect credentials, session revocation, code replacement/replay and
+recovery without a CIDN. Android force-stop/background restrictions prevent instant
+revocation detection while offline and do not guarantee incoming-call delivery.

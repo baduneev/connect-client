@@ -2,30 +2,32 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../ui/components.dart';
-import '../models/preview_data.dart';
+import '../models/app_preferences.dart';
 import 'settings_pages.dart';
+import '../auth/auth_controller.dart';
+import 'auth_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
     required this.username,
+    required this.cidn,
+    required this.auth,
     required this.themeMode,
     required this.onEditProfile,
     required this.onThemeChanged,
-    required this.onReset,
-    required this.contacts,
+    required this.onLogout,
     required this.preferences,
-    required this.onContactsChanged,
   });
   final String username;
+  final String cidn;
+  final AuthController auth;
   final ThemeMode themeMode;
   final VoidCallback onEditProfile;
   final ValueChanged<ThemeMode> onThemeChanged;
-  final VoidCallback onReset;
+  final VoidCallback onLogout;
 
-  final List<PreviewContact> contacts;
-  final PreviewPreferences preferences;
-  final VoidCallback onContactsChanged;
+  final AppPreferences preferences;
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
@@ -86,14 +88,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       );
 
-  Future<void> _reset(BuildContext context) async {
+  Future<void> _logout(BuildContext context) async {
     final reset = await confirmAction(
       context,
-      title: 'Start fresh?',
-      message: 'This clears your preview profile, contacts, preferences and history changes. Sample data is restored. No real account is affected.',
-      action: 'Reset preview',
+      title: 'Log out?',
+      message: 'This revokes your session on this device. Use your CIDN and password to log in again.',
+      action: 'Log out',
     );
-    if (context.mounted && reset == true) widget.onReset();
+    if (context.mounted && reset == true) widget.onLogout();
   }
 
   void _open(Widget page) =>
@@ -113,9 +115,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final color = switch (title) {
       'Appearance' => const Color(0xFF606775),
       'Notifications & sounds' => const Color(0xFFFF453A),
-      'Blocked contacts' => const Color(0xFFAF52DE),
       'Privacy & device' => const Color(0xFF34A565),
-      'My Call ID' => const Color(0xFF00A1A8),
+      'My CIDN' => const Color(0xFF00A1A8),
       _ => const Color(0xFF007AFF),
     };
     return ListTile(
@@ -163,7 +164,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             key: const ValueKey('preview-username'),
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          subtitle: const Text('Preview profile'),
+          subtitle: Text('CIDN ${widget.cidn}'),
           trailing: Icon(
             CupertinoIcons.chevron_right,
             size: 14,
@@ -186,9 +187,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const Divider(indent: 58, height: .5),
             _row(
               CupertinoIcons.number,
-              'My Call ID',
-              () => _open(MyCallIdScreen(username: widget.username)),
-              subtitle: 'Sample',
+              'My CIDN',
+              () => _open(
+                MyCallIdScreen(username: widget.username, cidn: widget.cidn),
+              ),
+              subtitle: widget.cidn,
+            ),
+            const Divider(indent: 58, height: .5),
+            _row(
+              CupertinoIcons.lock,
+              'Change password',
+              () => _open(
+                AccountFormScreen(
+                  auth: widget.auth,
+                  action: AccountAction.password,
+                ),
+              ),
+            ),
+            const Divider(indent: 58, height: .5),
+            _row(
+              Icons.key_outlined,
+              'Replace recovery codes',
+              () => _open(
+                AccountFormScreen(
+                  auth: widget.auth,
+                  action: AccountAction.codes,
+                ),
+              ),
             ),
           ],
         ),
@@ -220,17 +245,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
             ),
-            const Divider(indent: 58, height: .5),
-            _row(
-              CupertinoIcons.nosign,
-              'Blocked contacts',
-              () => _open(
-                BlockedContactsScreen(
-                  contacts: widget.contacts,
-                  onChanged: widget.onContactsChanged,
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -255,16 +269,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       const SizedBox(height: 24),
       TextButton(
-        key: const ValueKey('reset-preview'),
-        onPressed: () => _reset(context),
+        key: const ValueKey('logout'),
+        onPressed: () => _logout(context),
         child: Text(
-          'Reset preview',
+          'Log out',
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
       ),
       const SizedBox(height: 4),
       Text(
-        'Connect 0.1.0 · Design preview',
+        'Connect 0.1.0 · Calling preview',
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodySmall
             ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),

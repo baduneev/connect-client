@@ -5,9 +5,12 @@ for current behavior, toolchains and the pinned server API.
 
 - Keep Flutter presentation in `app/lib`, Android platform code in `app/android` and portable C++20 in `native/`.
 - Keep standard Flutter/CMake layouts and one root Makefile. Avoid speculative modules and abstractions.
-- The app is an in-memory UI preview; do not claim working authentication, audio, calls or native integration.
+- Account auth uses the deployed v1 API. The signed-in home is a dialer with settings; calling/preferences remain previews; do not claim real audio, calls or native integration.
+- `app/lib/auth` owns bounded HTTP requests, secure session persistence and session lifecycle. Recovery codes stay in memory only until acknowledged. Never persist passwords or codes.
+- The app owns and disposes its auth controller. Do not retry account mutations automatically, extend session expiry or sign out a valid session merely because a password endpoint returned 401.
+- Verify saved sessions on startup, expiry on a timer, and revocation on resume/foreground polling. Ignore stale validation responses after a new auth mutation.
 - Canonical API schemas belong to `connect-server`. Coordinate API changes and update the reference pin deliberately.
-- Preserve the server's CIDN, session-expiry and atomic revocation rules when implementing integration. Preview hexadecimal IDs are not real CIDNs.
+- Preserve the server's CIDN, session-expiry and atomic revocation rules when implementing integration. CIDNs are ten-digit strings preserving leading zeros; all repeated-digit values are invalid.
 - Keep Android lifecycle, Keystore and audio routing behind Kotlin interfaces. Native code must remain independent of Flutter, account storage and the Go backend.
 - Never commit or log secrets, tokens, credentials, private keys, audio or signing configuration. Server database credentials and TLS private keys must never enter the APK.
 - Never disable TLS verification, invent cryptography or add a WebRTC engine. Review media protocols and trust assumptions before implementation.

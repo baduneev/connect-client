@@ -3,9 +3,16 @@
 Android application built with Flutter/Kotlin and a portable C++ foundation.
 The Go API lives in [connect-server](https://github.com/bibekjoshi01/connect-server).
 
-The app currently runs an in-memory UI preview. It has no backend authentication,
-real calling, audio or native bridge. No server, PostgreSQL or `.env` is needed
-to build or explore the preview.
+Account authentication is connected to **https://connect.bibekjoshi01.com.np**.
+Create an account, save its CIDN and recovery codes, then log in with CIDN and
+password. Sessions persist securely for up to seven days. Logging in on another
+device revokes the previous session.
+
+After login, the app opens directly to the CIDN dialer, with account settings
+available from the top-right button. Call controls and notification/sound preferences
+are still local previews.
+Real calling, audio and the native bridge are not connected. No PostgreSQL,
+backend credentials or `.env` belongs in this app.
 
 ## Setup
 
@@ -13,6 +20,8 @@ Install Flutter **3.47.8** (bundled Dart **3.13.7**), JDK **21** and the Android
 platform **36**, build-tools **36.0.0**, NDK **28.2.13676358**.
 Put Flutter/Dart on `PATH` and configure `JAVA_HOME` and `ANDROID_HOME`.
 Run `flutter doctor` to verify your setup.
+If SDKs are already installed under this checkout's ignored `.tools/` directory,
+the Makefile uses them automatically. Valid SDK environment overrides are retained.
 
 For native development, install a C++20 compiler, CMake **3.22+**, CTest and
 clang-format **21.1.8**. Python is optional for installing the pinned formatter:
@@ -30,6 +39,8 @@ Run commands from this repository's root with an emulator running or a phone con
 make run
 make run ARGS="-d DEVICE_ID"  # Choose a device, if needed
 make apk
+# Optional HTTPS server override (public URL only):
+make run API_BASE_URL=https://your-server.example
 ```
 
 The debug APK is `app/build/app/outputs/flutter-apk/app-debug.apk`.
@@ -59,13 +70,29 @@ make native-check CLANG_FORMAT="$PWD/.tools/format/bin/clang-format"
 
 ```text
 app/                 Flutter project, assets, Android host and widget tests
-  lib/               Dart application code
+  lib/               Auth API/session state, screens, local preferences and shared UI
   android/           Kotlin host and Android build configuration
   test/              Flutter widget tests
 native/              Portable C++ library, CMake and host tests
 docs/development.md  Current behavior, API reference and development notes
 Makefile             All development commands
 ```
+
+## Test together
+
+1. Run `make run`, create an account, and privately save the ten recovery codes.
+2. Restart the app: it should restore the session and show the same CIDN.
+3. In Settings, rename the username; the CIDN must stay unchanged.
+4. Log in on a second device. The first signs out on resume, its next account
+   request, or the next foreground check (every 30 seconds while online).
+5. Test password changes, code replacement, logout and code-only recovery.
+   Password changes require login again. Recovery replaces all old codes and
+   returns your CIDN without logging you in. Do not post codes/passwords in logs.
+
+`make app-check` runs transport, session-storage, controller and screen tests
+against local contract fixtures. It does not modify production accounts.
+Device testing is still required for Android secure storage, clipboard protection,
+process restart and multiple-device behavior.
 
 Read [development notes](docs/development.md) before adding integration or changing
 build configuration. [AGENTS.md](AGENTS.md) contains concise coding-agent guidance.

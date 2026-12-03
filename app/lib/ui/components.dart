@@ -27,47 +27,6 @@ class PageContent extends StatelessWidget {
   );
 }
 
-class VoiceMark extends StatelessWidget {
-  const VoiceMark({super.key, this.size = 80});
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(
-          CupertinoIcons.phone,
-          size: size * 0.43,
-          color: colors.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
-}
-
-class PreviewLabel extends StatelessWidget {
-  const PreviewLabel({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Text(
-      'Design preview',
-      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-        color: colors.onSurfaceVariant,
-        fontWeight: FontWeight.w400,
-      ),
-    );
-  }
-}
-
 class SupportingText extends StatelessWidget {
   const SupportingText(this.text, {super.key, this.center = false});
   final String text;
@@ -113,37 +72,6 @@ InputDecoration textFieldDecoration(
     ),
   );
 }
-
-Future<void> showInfoSheet(
-  BuildContext context, {
-  required String title,
-  required String message,
-}) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  useSafeArea: true,
-  builder: (sheetContext) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(title, style: Theme.of(sheetContext).textTheme.titleLarge),
-        const SizedBox(height: 12),
-        SupportingText(message),
-        const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: () => Navigator.pop(sheetContext),
-            child: const Text('Got it'),
-          ),
-        ),
-      ],
-    ),
-  ),
-);
 
 class SurfaceCard extends StatelessWidget {
   const SurfaceCard({
@@ -249,54 +177,6 @@ class PageHeading extends StatelessWidget {
   );
 }
 
-class EmptyState extends StatelessWidget {
-  const EmptyState({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
-  final IconData icon;
-  final String title;
-  final String message;
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 52, horizontal: 12),
-      child: Column(
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerLowest,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, size: 30, color: colors.onSurfaceVariant),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 280),
-            child: Text(
-              message,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: colors.onSurfaceVariant),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class SettingsIcon extends StatelessWidget {
   const SettingsIcon(this.icon, {super.key, required this.color});
   final IconData icon;
@@ -311,21 +191,6 @@ class SettingsIcon extends StatelessWidget {
     ),
     child: Icon(icon, color: Colors.white, size: 19),
   );
-}
-
-String groupedCallId(String value) {
-  final groups = [
-    for (var i = 0; i < value.length; i += 8)
-      value.substring(i, i + 8 > value.length ? value.length : i + 8),
-  ];
-  return [
-    for (var i = 0; i < groups.length; i++)
-      '${i == 0
-          ? ''
-          : i.isEven
-          ? '\n'
-          : ' '}${groups[i]}',
-  ].join();
 }
 
 Future<bool> confirmAction(

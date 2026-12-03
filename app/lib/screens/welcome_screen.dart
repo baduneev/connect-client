@@ -4,8 +4,15 @@ import 'package:flutter/material.dart';
 import '../ui/components.dart';
 
 class WelcomeScreen extends StatelessWidget {
-  const WelcomeScreen({super.key, required this.onStart});
+  const WelcomeScreen({
+    super.key,
+    required this.onStart,
+    required this.onLogin,
+    required this.onRecover,
+  });
   final VoidCallback onStart;
+  final VoidCallback onLogin;
+  final VoidCallback onRecover;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -73,7 +80,7 @@ class WelcomeScreen extends StatelessWidget {
                           ?.copyWith(fontSize: 36),
                     ),
                     const SizedBox(height: 16),
-                    const SupportingText('Voice calls, with a Call ID.'),
+                    const SupportingText('Your account. Your permanent CIDN.'),
                     const SizedBox(height: 8),
                     Text(
                       'Keep your people close. No phone number needed.',
@@ -85,14 +92,16 @@ class WelcomeScreen extends StatelessWidget {
                     FilledButton(
                       key: const ValueKey('get-started'),
                       onPressed: onStart,
-                      child: const Text('Get started'),
+                      child: const Text('Create account'),
                     ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Explore the design. No account or calls will be created.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: colors.onSurfaceVariant),
+                    TextButton(
+                      key: const ValueKey('open-login'),
+                      onPressed: onLogin,
+                      child: const Text('Log in'),
+                    ),
+                    TextButton(
+                      onPressed: onRecover,
+                      child: const Text('Forgot CIDN or password?'),
                     ),
                   ],
                 ),

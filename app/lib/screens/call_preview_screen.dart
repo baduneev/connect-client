@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import '../ui/components.dart';
 import '../ui/app_theme.dart';
 
 enum PreviewCallState {
@@ -152,9 +151,7 @@ class _CallPreviewScreenState extends State<CallPreviewScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          widget.name == null
-                              ? groupedCallId(widget.callId)
-                              : 'Connect Audio',
+                          widget.name == null ? widget.callId : 'Connect Audio',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: Colors.white54, height: 1.6),

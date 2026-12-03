@@ -1,10 +1,23 @@
 import 'package:connect_mobile/app/connect_app.dart';
+import 'package:connect_mobile/auth/auth_controller.dart';
+
+import 'auth_fakes.dart';
+
 import 'package:connect_mobile/screens/call_preview_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const sampleCallId = '0123456789abcdef0123456789abcdef';
+const sampleCallId = testCidn;
+
+ConnectApp testApp(WidgetTester tester) {
+  final auth = AuthController(api: FakeAuthApi(), store: MemorySessionStore());
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  return ConnectApp(auth: auth);
+}
+
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
   await tester.ensureVisible(finder);
@@ -16,16 +29,21 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
 Future<void> enterPreview(WidgetTester tester, {String name = 'alice'}) async {
   await tapVisible(tester, find.byKey(const ValueKey('get-started')));
   await tester.enterText(find.byKey(const ValueKey('username-field')), name);
-  await tapVisible(tester, find.byKey(const ValueKey('continue-profile')));
+  await tester.enterText(
+    find.byKey(const ValueKey('new-password-field')),
+    testPassword,
+  );
+  await tester.enterText(
+    find.byKey(const ValueKey('confirm-password-field')),
+    testPassword,
+  );
+  await tapVisible(tester, find.byKey(const ValueKey('submit-account')));
+  await tapVisible(tester, find.byKey(const ValueKey('saved-codes')));
+  await tapVisible(tester, find.byKey(const ValueKey('continue-after-codes')));
 }
 
-Future<void> menu(WidgetTester tester, String key) async {
-  final target = find.byKey(ValueKey(key));
-  if (target.evaluate().isEmpty) {
-    await tapVisible(tester, find.byKey(const ValueKey('calls-tab')));
-  }
-  await tapVisible(tester, target);
-}
+Future<void> menu(WidgetTester tester, String key) =>
+    tapVisible(tester, find.byKey(ValueKey(key)));
 
 Future<void> dial(WidgetTester tester, String value) async {
   for (final character in value.split('')) {
@@ -34,221 +52,137 @@ Future<void> dial(WidgetTester tester, String value) async {
 }
 
 void main() {
-  testWidgets('welcome validates a local profile without registering it', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const ConnectApp());
-    expect(
-      find.text('Explore the design. No account or calls will be created.'),
-      findsOneWidget,
-    );
-    await tapVisible(tester, find.byKey(const ValueKey('get-started')));
-    for (final name in ['', 'bad name', '12alice']) {
+  testWidgets(
+    'signup validates credentials then displays the permanent CIDN and recovery codes',
+    (tester) async {
+      await tester.pumpWidget(testApp(tester));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.byKey(const ValueKey('get-started')));
+      for (final name in ['', 'bad name', '12alice']) {
+        await tester.enterText(
+          find.byKey(const ValueKey('username-field')),
+          name,
+        );
+        await tapVisible(tester, find.byKey(const ValueKey('submit-account')));
+        expect(find.textContaining('Use 3–32'), findsOneWidget);
+      }
       await tester.enterText(
         find.byKey(const ValueKey('username-field')),
-        name,
-      );
-      await tapVisible(tester, find.byKey(const ValueKey('continue-profile')));
-      expect(find.textContaining('Use 3–32'), findsOneWidget);
-    }
-    await tester.enterText(
-      find.byKey(const ValueKey('username-field')),
-      'Alice_7',
-    );
-    await tapVisible(tester, find.byKey(const ValueKey('continue-profile')));
-    expect(find.byKey(const ValueKey('calls-tab')), findsOneWidget);
-    await menu(tester, 'profile-tab');
-    expect(find.text('@alice_7'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('home filters, search and sample history details work', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const ConnectApp());
-    await enterPreview(tester);
-    await tapVisible(tester, find.byKey(const ValueKey('filter-missed')));
-    expect(find.text('Oliver James'), findsOneWidget);
-    expect(find.text('Sofia Rivera'), findsNothing);
-    await tester.enterText(
-      find.byKey(const ValueKey('home-search')),
-      'missing',
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('No matching calls'), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('home-search')), '');
-    await tapVisible(tester, find.byTooltip('Call details for Oliver James'));
-    expect(
-      find.text('Sample call record. No call took place.'),
-      findsOneWidget,
-    );
-    await tapVisible(tester, find.text('Preview call'));
-    expect(find.text('Calling…'), findsOneWidget);
-    await tapVisible(tester, find.byKey(const ValueKey('end-call')));
-    expect(find.text('Call ended'), findsOneWidget);
-    await tapVisible(tester, find.byKey(const ValueKey('close-call-preview')));
-    expect(find.text('Oliver James'), findsOneWidget);
-  });
-
-  testWidgets('Call ID validation, clipboard failures and local controls', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const ConnectApp());
-    await enterPreview(tester);
-    await tapVisible(tester, find.byKey(const ValueKey('new-call')));
-    expect(find.byType(TextField), findsNothing);
-    await dial(tester, '12345');
-    await tapVisible(tester, find.byKey(const ValueKey('preview-call')));
-    expect(find.text('Enter a 32-character Call ID.'), findsOneWidget);
-    String? clipboard = 'g' * 32;
-    bool fails = false;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method != 'Clipboard.getData') return null;
-        if (fails) throw PlatformException(code: 'unavailable');
-        return clipboard == null ? null : {'text': clipboard};
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
-    for (final value in ['g' * 32, '${sampleCallId}0', null]) {
-      clipboard = value;
-      await tapVisible(tester, find.byKey(const ValueKey('paste-call-id')));
-      expect(
-        find.text('Paste a 32-character Call ID using 0–9 and A–F.'),
-        findsOneWidget,
-      );
-      expect(find.text('5/32'), findsOneWidget);
-    }
-    fails = true;
-    await tapVisible(tester, find.byKey(const ValueKey('paste-call-id')));
-    expect(find.textContaining('Unable to paste.'), findsOneWidget);
-    fails = false;
-    clipboard = '  ${sampleCallId.toUpperCase()}  ';
-    await tapVisible(tester, find.byKey(const ValueKey('paste-call-id')));
-    await tapVisible(tester, find.byKey(const ValueKey('preview-call')));
-    expect(find.text('Not connected'), findsOneWidget);
-    await tapVisible(tester, find.byKey(const ValueKey('mute-control')));
-    expect(find.text('Unmute'), findsOneWidget);
-    await tapVisible(tester, find.byKey(const ValueKey('speaker-control')));
-    expect(
-      tester
-          .widget<IconButton>(find.byKey(const ValueKey('speaker-control')))
-          .isSelected,
-      isTrue,
-    );
-    await tapVisible(tester, find.byKey(const ValueKey('close-call-preview')));
-    expect(find.text('0/32'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets(
-    'hex keypad caps, deletes and clears; tab switching retains input',
-    (tester) async {
-      await tester.pumpWidget(const ConnectApp());
-      await enterPreview(tester);
-      await tapVisible(tester, find.byKey(const ValueKey('new-call')));
-      await dial(tester, sampleCallId);
-      await dial(tester, '0');
-      expect(find.text('32/32'), findsOneWidget);
-      expect(
-        tester.widget<Text>(find.byKey(const ValueKey('call-id-display'))).data,
-        '01234567 89ABCDEF 01234567 89ABCDEF',
-      );
-      await tapVisible(tester, find.byKey(const ValueKey('calls-tab')));
-      await tapVisible(tester, find.byKey(const ValueKey('new-call')));
-      expect(find.text('32/32'), findsOneWidget);
-      await tapVisible(tester, find.byKey(const ValueKey('delete-call-id')));
-      expect(find.text('31/32'), findsOneWidget);
-      await tester.longPress(find.byKey(const ValueKey('delete-call-id')));
-      await tester.pumpAndSettle();
-      expect(find.text('0/32'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'contacts validate, deduplicate, favorite, block and remove locally',
-    (tester) async {
-      await tester.pumpWidget(const ConnectApp());
-      await enterPreview(tester);
-      await menu(tester, 'contacts-tab');
-      await tapVisible(tester, find.byKey(const ValueKey('add-contact')));
-      await tapVisible(tester, find.byKey(const ValueKey('save-contact')));
-      expect(find.text('Enter a name.'), findsOneWidget);
-      expect(find.text('Enter a valid 32-character Call ID.'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const ValueKey('contact-name')),
-        'Test Friend',
+        'Alice_7',
       );
       await tester.enterText(
-        find.byKey(const ValueKey('contact-id')),
-        sampleCallId,
-      );
-      await tapVisible(tester, find.byKey(const ValueKey('save-contact')));
-      expect(find.widgetWithText(ListTile, 'Test Friend'), findsOneWidget);
-      await tapVisible(tester, find.byKey(const ValueKey('add-contact')));
-      await tester.enterText(
-        find.byKey(const ValueKey('contact-name')),
-        'Duplicate',
+        find.byKey(const ValueKey('new-password-field')),
+        testPassword,
       );
       await tester.enterText(
-        find.byKey(const ValueKey('contact-id')),
-        sampleCallId,
+        find.byKey(const ValueKey('confirm-password-field')),
+        testPassword,
       );
-      await tapVisible(tester, find.byKey(const ValueKey('save-contact')));
-      expect(
-        find.text('This Call ID is already in your contacts.'),
-        findsOneWidget,
-      );
-      expect(find.widgetWithText(ListTile, 'Duplicate'), findsNothing);
-      await tester.enterText(
-        find.byKey(const ValueKey('contact-search')),
-        'Test Friend',
-      );
-      await tester.pumpAndSettle();
-      await tapVisible(tester, find.widgetWithText(ListTile, 'Test Friend'));
-      await tapVisible(tester, find.widgetWithText(SwitchListTile, 'Favorite'));
+      await tapVisible(tester, find.byKey(const ValueKey('submit-account')));
+      expect(find.text(testCidn), findsOneWidget);
+      expect(find.byKey(const ValueKey('dialer')), findsNothing);
+      await tapVisible(tester, find.byKey(const ValueKey('saved-codes')));
       await tapVisible(
         tester,
-        find.widgetWithText(SwitchListTile, 'Block contact'),
+        find.byKey(const ValueKey('continue-after-codes')),
       );
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('No matching contacts'), findsOneWidget);
-      await menu(tester, 'profile-tab');
-      await tapVisible(tester, find.text('Blocked contacts'));
-      expect(find.text('Test Friend'), findsOneWidget);
-      await tapVisible(tester, find.text('Unblock'));
-      expect(find.text('No blocked contacts'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await menu(tester, 'contacts-tab');
-      await tester.enterText(
-        find.byKey(const ValueKey('contact-search')),
-        'Test Friend',
-      );
-      await tester.pumpAndSettle();
-      await tapVisible(tester, find.widgetWithText(ListTile, 'Test Friend'));
-      await tapVisible(tester, find.text('Remove contact'));
-      await tapVisible(tester, find.text('Remove'));
-      expect(find.text('No matching contacts'), findsOneWidget);
+      expect(find.byKey(const ValueKey('dialer')), findsOneWidget);
+      await menu(tester, 'open-settings');
+      expect(find.text('@alice_7'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('profile editing, themes, auxiliary pages and reset', (
+  testWidgets(
+    'dialer validates CIDNs, handles clipboard failures and opens preview controls',
+    (tester) async {
+      await tester.pumpWidget(testApp(tester));
+      await tester.pumpAndSettle();
+      await enterPreview(tester);
+      expect(find.byType(TextField), findsNothing);
+      await dial(tester, '12345');
+      await tapVisible(tester, find.byKey(const ValueKey('preview-call')));
+      expect(find.text('Enter a 10-digit CIDN.'), findsOneWidget);
+      String? clipboard = 'g' * 32;
+      bool fails = false;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method != 'Clipboard.getData') return null;
+          if (fails) throw PlatformException(code: 'unavailable');
+          return clipboard == null ? null : {'text': clipboard};
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      for (final value in ['g' * 32, '${sampleCallId}0', null]) {
+        clipboard = value;
+        await tapVisible(tester, find.byKey(const ValueKey('paste-call-id')));
+        expect(find.text('Paste a 10-digit CIDN.'), findsOneWidget);
+        expect(find.text('5/10'), findsOneWidget);
+      }
+      fails = true;
+      await tapVisible(tester, find.byKey(const ValueKey('paste-call-id')));
+      expect(find.textContaining('Unable to paste.'), findsOneWidget);
+      fails = false;
+      clipboard = '  ${sampleCallId.toUpperCase()}  ';
+      await tapVisible(tester, find.byKey(const ValueKey('paste-call-id')));
+      await tapVisible(tester, find.byKey(const ValueKey('preview-call')));
+      expect(find.text('Not connected'), findsOneWidget);
+      await tapVisible(tester, find.byKey(const ValueKey('mute-control')));
+      expect(find.text('Unmute'), findsOneWidget);
+      await tapVisible(tester, find.byKey(const ValueKey('speaker-control')));
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const ValueKey('speaker-control')))
+            .isSelected,
+        isTrue,
+      );
+      await tapVisible(
+        tester,
+        find.byKey(const ValueKey('close-call-preview')),
+      );
+      expect(find.text('0/10'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'numeric keypad caps, deletes and clears; settings preserves input',
+    (tester) async {
+      await tester.pumpWidget(testApp(tester));
+      await tester.pumpAndSettle();
+      await enterPreview(tester);
+      await dial(tester, sampleCallId);
+      await dial(tester, '0');
+      expect(find.text('10/10'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('call-id-display'))).data,
+        '0123456789',
+      );
+      await menu(tester, 'open-settings');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('10/10'), findsOneWidget);
+      await tapVisible(tester, find.byKey(const ValueKey('delete-call-id')));
+      expect(find.text('9/10'), findsOneWidget);
+      await tester.longPress(find.byKey(const ValueKey('delete-call-id')));
+      await tester.pumpAndSettle();
+      expect(find.text('0/10'), findsOneWidget);
+    },
+  );
+
+  testWidgets('profile editing, themes, settings pages and logout', (
     tester,
   ) async {
-    await tester.pumpWidget(const ConnectApp());
+    await tester.pumpWidget(testApp(tester));
+    await tester.pumpAndSettle();
     await enterPreview(tester);
-    await menu(tester, 'profile-tab');
+    await menu(tester, 'open-settings');
     await tapVisible(tester, find.byKey(const ValueKey('appearance')));
     await tapVisible(tester, find.byKey(const ValueKey('theme-light')));
     expect(
@@ -260,10 +194,10 @@ void main() {
       find.byKey(const ValueKey('username-field')),
       'new_name',
     );
-    await tapVisible(tester, find.byKey(const ValueKey('continue-profile')));
+    await tapVisible(tester, find.byKey(const ValueKey('submit-account')));
     expect(find.text('@new_name'), findsOneWidget);
     for (final page in [
-      'My Call ID',
+      'My CIDN',
       'Notifications & sounds',
       'Privacy & device',
       'Help & feedback',
@@ -282,7 +216,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await menu(tester, 'profile-tab');
+    await menu(tester, 'open-settings');
     await tapVisible(tester, find.text('Notifications & sounds'));
     expect(
       tester
@@ -294,29 +228,33 @@ void main() {
     );
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tapVisible(tester, find.byKey(const ValueKey('reset-preview')));
+    await tapVisible(tester, find.byKey(const ValueKey('logout')));
     await tapVisible(tester, find.text('Cancel'));
     expect(find.text('@new_name'), findsOneWidget);
-    await tapVisible(tester, find.byKey(const ValueKey('reset-preview')));
+    await tapVisible(tester, find.byKey(const ValueKey('logout')));
     await tapVisible(tester, find.byKey(const ValueKey('confirm-action')));
-    expect(find.byKey(const ValueKey('get-started')), findsOneWidget);
-    await enterPreview(tester);
-    await menu(tester, 'profile-tab');
+    expect(find.byKey(const ValueKey('cidn-field')), findsOneWidget);
+    await tapVisible(tester, find.text('Create an account'));
+    await tester.enterText(
+      find.byKey(const ValueKey('username-field')),
+      'alice',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('new-password-field')),
+      testPassword,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('confirm-password-field')),
+      testPassword,
+    );
+    await tapVisible(tester, find.byKey(const ValueKey('submit-account')));
+    await tapVisible(tester, find.byKey(const ValueKey('saved-codes')));
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('continue-after-codes')),
+    );
+    await menu(tester, 'open-settings');
     expect(find.text('@alice'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('history clear can be cancelled and confirmed', (tester) async {
-    await tester.pumpWidget(const ConnectApp());
-    await enterPreview(tester);
-    await tapVisible(tester, find.byKey(const ValueKey('open-menu')));
-    await tapVisible(tester, find.text('Clear call history'));
-    await tapVisible(tester, find.text('Cancel'));
-    expect(find.text('No calls yet'), findsNothing);
-    await tapVisible(tester, find.byKey(const ValueKey('open-menu')));
-    await tapVisible(tester, find.text('Clear call history'));
-    await tapVisible(tester, find.text('Clear'));
-    expect(find.text('No calls yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -379,26 +317,24 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await tester.pumpWidget(const ConnectApp());
+      await tester.pumpWidget(testApp(tester));
+      await tester.pumpAndSettle();
       await enterPreview(tester);
       expect(tester.takeException(), isNull);
-      await tapVisible(tester, find.byKey(const ValueKey('new-call')));
       await dial(tester, sampleCallId);
       await tapVisible(tester, find.byKey(const ValueKey('preview-call')));
       await tapVisible(
         tester,
         find.byKey(const ValueKey('close-call-preview')),
       );
-      await tapVisible(tester, find.byKey(const ValueKey('calls-tab')));
-      await menu(tester, 'profile-tab');
+      await menu(tester, 'open-settings');
       await tapVisible(tester, find.byKey(const ValueKey('appearance')));
       await tapVisible(tester, find.byKey(const ValueKey('theme-light')));
       for (final page in [
-        'My Call ID',
+        'My CIDN',
         'Notifications & sounds',
         'Privacy & device',
         'Help & feedback',
-        'Blocked contacts',
       ]) {
         await tapVisible(tester, find.text(page));
         expect(tester.takeException(), isNull);

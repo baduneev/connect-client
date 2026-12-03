@@ -1,277 +1,221 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 
-import '../models/preview_data.dart';
-import '../screens/calls_screen.dart';
-import '../screens/contacts_screen.dart';
+import '../models/app_preferences.dart';
 import '../screens/new_call_screen.dart';
 import '../screens/profile_screen.dart';
-import '../screens/profile_setup_screen.dart';
-import '../screens/welcome_screen.dart';
-import '../screens/settings_pages.dart';
+import '../auth/auth_api.dart';
+import '../auth/auth_controller.dart';
+import '../auth/session_store.dart';
+import '../screens/auth_screen.dart';
+import '../screens/recovery_codes_screen.dart';
 import '../ui/app_theme.dart';
 import '../ui/components.dart';
 
-/// Presentation-only prototype. All state is discarded on restart.
 class ConnectApp extends StatefulWidget {
-  const ConnectApp({super.key});
+  const ConnectApp({super.key, this.auth});
+
+  /// The app owns and disposes this controller, including injected instances.
+  final AuthController? auth;
   @override
   State<ConnectApp> createState() => _ConnectAppState();
 }
 
-class _ConnectAppState extends State<ConnectApp> {
-  String? _username;
+class _ConnectAppState extends State<ConnectApp> with WidgetsBindingObserver {
+  late final AuthController _auth;
+  final _navigator = GlobalKey<NavigatorState>();
   ThemeMode _themeMode = ThemeMode.light;
-  int _generation = 0;
+  Timer? _validation;
+  String? _lastToken;
+  bool _hadCodes = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final api = AuthApi();
+    _auth =
+        widget.auth ??
+        AuthController(api: api, store: SecureSessionStore(api.origin));
+    _auth.addListener(_changed);
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_auth.initialize());
+    _validation = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(_auth.validateSession());
+      }
+    });
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    final token = _auth.session?.token;
+    final codes = _auth.pendingCodes != null;
+    final closeRoutes =
+        (_lastToken != null && token != _lastToken) || (codes && !_hadCodes);
+    _lastToken = token;
+    _hadCodes = codes;
+    if (closeRoutes) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _navigator.currentState?.popUntil((route) => route.isFirst);
+        }
+      });
+    }
+    setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_auth.validateSession());
+  }
+
+  @override
+  void dispose() {
+    _validation?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _auth.removeListener(_changed);
+    _auth.dispose();
+    super.dispose();
+  }
+
+  Widget _home(BuildContext context) {
+    if (_auth.initializing) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_auth.startupError != null) {
+      return Scaffold(
+        body: SafeArea(
+          child: PageContent(
+            children: [
+              const PageHeading('Open Connect'),
+              Text(_auth.startupError!),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _auth.initialize,
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final codes = _auth.pendingCodes;
+    if (codes != null) {
+      return RecoveryCodesScreen(bundle: codes, onDone: _auth.acknowledgeCodes);
+    }
+    final session = _auth.session;
+    if (session == null) return AuthScreen(auth: _auth);
+    return _AppHome(
+      key: ValueKey(session.profile.accountId),
+      auth: _auth,
+      username: session.profile.username,
+      cidn: session.profile.cidn,
+      themeMode: _themeMode,
+      onEditProfile: () async {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) =>
+                AccountFormScreen(auth: _auth, action: AccountAction.rename),
+          ),
+        );
+        return _auth.session?.profile.username;
+      },
+      onThemeChanged: (mode) => setState(() => _themeMode = mode),
+      onLogout: () async {
+        try {
+          await _auth.logout();
+        } on AuthFailure catch (error) {
+          if (context.mounted) showFeedback(context, error.message);
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) => MaterialApp(
+    navigatorKey: _navigator,
     title: 'Connect',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light(),
     darkTheme: AppTheme.dark(),
     themeMode: _themeMode,
-    home: Builder(
-      builder: (context) => _username == null
-          ? WelcomeScreen(onStart: () => _editProfile(context))
-          : _AppHome(
-              key: ValueKey(_generation),
-              username: _username!,
-              themeMode: _themeMode,
-              onEditProfile: () => _editProfile(context),
-              onThemeChanged: (mode) => setState(() => _themeMode = mode),
-              onReset: () => setState(() {
-                _username = null;
-                _themeMode = ThemeMode.light;
-                _generation++;
-              }),
-            ),
-    ),
+    home: Builder(builder: _home),
   );
-  Future<String?> _editProfile(BuildContext context) async {
-    final name = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        builder: (_) => ProfileSetupScreen(initialName: _username ?? ''),
-      ),
-    );
-    if (mounted && name != null) setState(() => _username = name);
-    return name;
-  }
 }
 
 class _AppHome extends StatefulWidget {
   const _AppHome({
     super.key,
     required this.username,
+    required this.cidn,
+    required this.auth,
     required this.themeMode,
     required this.onEditProfile,
     required this.onThemeChanged,
-    required this.onReset,
+    required this.onLogout,
   });
   final String username;
+  final String cidn;
+  final AuthController auth;
   final ThemeMode themeMode;
   final Future<String?> Function() onEditProfile;
   final ValueChanged<ThemeMode> onThemeChanged;
-  final VoidCallback onReset;
+  final VoidCallback onLogout;
   @override
   State<_AppHome> createState() => _AppHomeState();
 }
 
 class _AppHomeState extends State<_AppHome> {
-  int _selectedPage = 1;
-  final _contacts = sampleContacts();
-  final _preferences = PreviewPreferences();
-  late final List<PreviewRecent> _recents = [
-    PreviewRecent(
-      _contacts[0],
-      'Today, 10:42',
-      '12 min 08 sec',
-      incoming: true,
-    ),
-    PreviewRecent(
-      _contacts[1],
-      'Today, 09:16',
-      'Not answered',
-      missed: true,
-      incoming: true,
-    ),
-    PreviewRecent(_contacts[2], 'Yesterday, 18:24', '4 min 32 sec'),
-    PreviewRecent(
-      _contacts[3],
-      'Yesterday, 12:08',
-      '18 min 12 sec',
-      incoming: true,
-    ),
-    PreviewRecent(_contacts[0], 'Monday, 20:36', '8 min 41 sec'),
-  ];
-  Future<void> _clearHistory() async {
-    final clear = await confirmAction(
-      context,
-      title: 'Clear sample history?',
-      message: 'Remove sample calls until you reset the preview?',
-      action: 'Clear',
-    );
-    if (clear == true && mounted) setState(_recents.clear);
-  }
+  final _preferences = AppPreferences();
 
   void _settings() => Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) => _SettingsRoute(
         username: widget.username,
+        cidn: widget.cidn,
+        auth: widget.auth,
         themeMode: widget.themeMode,
-        contacts: _contacts,
         preferences: _preferences,
-        onContactsChanged: () => setState(() {}),
         onEditProfile: widget.onEditProfile,
         onThemeChanged: widget.onThemeChanged,
-        onReset: () {
-          Navigator.of(context).popUntil((route) => route.isFirst);
-          widget.onReset();
-        },
+        onLogout: widget.onLogout,
       ),
     ),
   );
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: _selectedPage == 1,
-    onPopInvokedWithResult: (didPop, result) {
-      if (!didPop && _selectedPage != 1) setState(() => _selectedPage = 1);
-    },
-    child: Scaffold(
-      appBar: _selectedPage == 3
-          ? null
-          : AppBar(
-              leadingWidth: 76,
-              leading: _selectedPage == 1
-                  ? PopupMenuButton<String>(
-                      key: const ValueKey('open-menu'),
-                      tooltip: 'Edit and more',
-                      onSelected: (value) {
-                        if (value == 'clear') {
-                          _clearHistory();
-                        } else {
-                          Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => const HelpScreen(),
-                            ),
-                          );
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(
-                          value: 'clear',
-                          child: Text('Clear call history'),
-                        ),
-                        const PopupMenuItem(
-                          value: 'help',
-                          child: Text('Help & feedback'),
-                        ),
-                      ],
-                      child: Center(
-                        child: Text(
-                          'Edit',
-                          style: TextStyle(
-                            fontSize: 17,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                        ),
-                      ),
-                    )
-                  : IconButton(
-                      tooltip: 'About this preview',
-                      icon: const Icon(CupertinoIcons.info_circle, size: 21),
-                      onPressed: () => showInfoSheet(
-                        context,
-                        title: 'Connect design preview',
-                        message: 'Explore sample contacts and call screens. No account or call is created, and changes reset on restart.',
-                      ),
-                    ),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Connect'),
+      actions: [
+        IconButton(
+          key: const ValueKey('open-settings'),
+          tooltip: 'Settings',
+          icon: const Icon(CupertinoIcons.person_crop_circle),
+          onPressed: _settings,
+        ),
+        const SizedBox(width: 8),
+      ],
+    ),
+    body: SafeArea(
+      child: Column(
+        children: [
+          if (widget.auth.warning != null)
+            MaterialBanner(
+              content: Text(widget.auth.warning!),
               actions: [
-                if (_selectedPage != 1)
-                  IconButton(
-                    key: const ValueKey('add-contact'),
-                    tooltip: 'Add contact',
-                    icon: const Icon(CupertinoIcons.add),
-                    onPressed: () => showAddContact(
-                      context,
-                      _contacts,
-                      () => setState(() {}),
-                    ),
-                  ),
-                IconButton(
-                  key: const ValueKey('profile-tab'),
-                  tooltip: 'Settings',
-                  icon: const Icon(CupertinoIcons.person_crop_circle),
-                  onPressed: _settings,
+                TextButton(
+                  onPressed: widget.auth.validateSession,
+                  child: const Text('Retry'),
                 ),
-                const SizedBox(width: 8),
               ],
             ),
-      body: SafeArea(
-        child: IndexedStack(
-          index: _selectedPage,
-          children: [
-            ContactsScreen(
-              contacts: _contacts,
-              favoritesOnly: true,
-              onChanged: () => setState(() {}),
-            ),
-            CallsScreen(recents: _recents),
-            ContactsScreen(
-              contacts: _contacts,
-              onChanged: () => setState(() {}),
-            ),
-            const NewCallScreen(embedded: true),
-          ],
-        ),
-      ),
-      // Native iPhone tabs keep compact labels while page content follows text scaling.
-      bottomNavigationBar: MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1,
-        child: CupertinoTabBar(
-          iconSize: 25,
-          height: 52,
-          border: Border(
-            top: BorderSide(
-              color: Theme.of(context).colorScheme.outlineVariant
-                  .withValues(alpha: .5),
-              width: .5,
-            ),
+          const Expanded(
+            child: NewCallScreen(key: ValueKey('dialer'), embedded: true),
           ),
-          currentIndex: _selectedPage,
-          activeColor: Theme.of(context).colorScheme.primary,
-          inactiveColor: const Color(0xFF8E8E93),
-          backgroundColor: Theme.of(context).colorScheme.surface
-              .withValues(alpha: .96),
-          onTap: (index) => setState(() => _selectedPage = index),
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(
-                CupertinoIcons.star_fill,
-                key: ValueKey('favorites-tab'),
-              ),
-              label: 'Favorites',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(CupertinoIcons.clock_fill, key: ValueKey('calls-tab')),
-              label: 'Recents',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(
-                CupertinoIcons.person_2_fill,
-                key: ValueKey('contacts-tab'),
-              ),
-              label: 'Contacts',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(
-                CupertinoIcons.circle_grid_3x3_fill,
-                key: ValueKey('new-call'),
-              ),
-              label: 'Keypad',
-            ),
-          ],
-        ),
+        ],
       ),
     ),
   );
@@ -281,22 +225,22 @@ class _AppHomeState extends State<_AppHome> {
 class _SettingsRoute extends StatefulWidget {
   const _SettingsRoute({
     required this.username,
+    required this.cidn,
+    required this.auth,
     required this.themeMode,
-    required this.contacts,
     required this.preferences,
-    required this.onContactsChanged,
     required this.onEditProfile,
     required this.onThemeChanged,
-    required this.onReset,
+    required this.onLogout,
   });
   final String username;
+  final String cidn;
+  final AuthController auth;
   final ThemeMode themeMode;
-  final List<PreviewContact> contacts;
-  final PreviewPreferences preferences;
-  final VoidCallback onContactsChanged;
+  final AppPreferences preferences;
   final Future<String?> Function() onEditProfile;
   final ValueChanged<ThemeMode> onThemeChanged;
-  final VoidCallback onReset;
+  final VoidCallback onLogout;
   @override
   State<_SettingsRoute> createState() => _SettingsRouteState();
 }
@@ -314,10 +258,10 @@ class _SettingsRouteState extends State<_SettingsRoute> {
     body: SafeArea(
       child: ProfileScreen(
         username: _name,
+        cidn: widget.cidn,
+        auth: widget.auth,
         themeMode: _mode,
-        contacts: widget.contacts,
         preferences: widget.preferences,
-        onContactsChanged: widget.onContactsChanged,
         onEditProfile: () async {
           final name = await widget.onEditProfile();
           if (name != null && mounted) setState(() => _name = name);
@@ -326,7 +270,7 @@ class _SettingsRouteState extends State<_SettingsRoute> {
           setState(() => _mode = mode);
           widget.onThemeChanged(mode);
         },
-        onReset: widget.onReset,
+        onLogout: widget.onLogout,
       ),
     ),
   );

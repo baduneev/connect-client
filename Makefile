@@ -1,11 +1,26 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
-FLUTTER ?= flutter
-DART ?= dart
+FLUTTER ?= $(if $(wildcard $(CURDIR)/.tools/flutter/bin/flutter),$(CURDIR)/.tools/flutter/bin/flutter,flutter)
+DART ?= $(if $(wildcard $(CURDIR)/.tools/flutter/bin/dart),$(CURDIR)/.tools/flutter/bin/dart,dart)
+API_BASE_URL ?= https://connect.bibekjoshi01.com.np
 CLANG_FORMAT ?= clang-format
 ROOT_DIR := $(CURDIR)
 NATIVE_BUILD_DIR := $(ROOT_DIR)/.build/native
 CPP_FILES := $(shell find native/include native/src native/tests -type f \( -name '*.cpp' -o -name '*.hpp' \))
+
+# Use optional local toolchains; retain valid SDK environment overrides.
+ifneq ($(wildcard $(ROOT_DIR)/.tools/flutter/bin/flutter),)
+export PUB_CACHE ?= $(ROOT_DIR)/.cache/pub
+endif
+ifneq ($(wildcard $(ROOT_DIR)/.tools/jdk21/Contents/Home/bin/java),)
+export JAVA_HOME ?= $(ROOT_DIR)/.tools/jdk21/Contents/Home
+export GRADLE_USER_HOME ?= $(ROOT_DIR)/.cache/gradle
+endif
+ifneq ($(wildcard $(ROOT_DIR)/.tools/android-sdk/platform-tools/adb),)
+ifeq ($(wildcard $(ANDROID_HOME)/platform-tools/adb),)
+export ANDROID_HOME := $(ROOT_DIR)/.tools/android-sdk
+endif
+endif
 
 .PHONY: help deps run apk build check app-check format app-format native-build native-test native-check native-format native-format-check
 
@@ -26,10 +41,10 @@ deps:
 	cd app && "$(FLUTTER)" pub get --enforce-lockfile
 
 run: deps
-	cd app && "$(FLUTTER)" run $(ARGS)
+	cd app && "$(FLUTTER)" run --dart-define=API_BASE_URL="$(API_BASE_URL)" $(ARGS)
 
 apk: deps
-	cd app && "$(FLUTTER)" build apk --debug --no-pub
+	cd app && "$(FLUTTER)" build apk --debug --no-pub --dart-define=API_BASE_URL="$(API_BASE_URL)"
 
 build: native-build apk
 

@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
 import '../ui/app_theme.dart';
+import '../auth/auth_models.dart';
 import 'call_preview_screen.dart';
 
 class NewCallScreen extends StatefulWidget {
@@ -20,7 +21,7 @@ class _NewCallScreenState extends State<NewCallScreen> {
   String? _error;
 
   void _append(String character) {
-    if (_callId.length == 32) return;
+    if (_callId.length == 10) return;
     setState(() {
       _callId += character;
       _error = null;
@@ -45,25 +46,25 @@ class _NewCallScreenState extends State<NewCallScreen> {
       if (!mounted) return;
       final value = clipboard?.text?.trim().toLowerCase() ?? '';
       setState(() {
-        if (RegExp(r'^[0-9a-f]{32}$').hasMatch(value)) {
+        if (cidnError(value) == null) {
           _callId = value;
           _error = null;
         } else {
-          _error = 'Paste a 32-character Call ID using 0–9 and A–F.';
+          _error = 'Paste a 10-digit CIDN.';
         }
       });
     } on PlatformException {
       if (mounted) {
         setState(
-          () => _error = 'Unable to paste. Use the keypad to enter a Call ID.',
+          () => _error = 'Unable to paste. Use the keypad to enter a CIDN.',
         );
       }
     }
   }
 
   Future<void> _preview() async {
-    if (_callId.length != 32) {
-      setState(() => _error = 'Enter a 32-character Call ID.');
+    if (cidnError(_callId) != null) {
+      setState(() => _error = 'Enter a 10-digit CIDN.');
       return;
     }
     final close = await Navigator.of(context).push<bool>(
@@ -82,10 +83,7 @@ class _NewCallScreenState extends State<NewCallScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final groupedId = [
-      for (var i = 0; i < _callId.length; i += 8)
-        _callId.substring(i, math.min(i + 8, _callId.length)),
-    ].join(' ');
+    final groupedId = _callId;
     return Scaffold(
       backgroundColor: colors.surface,
       appBar: widget.embedded ? null : AppBar(title: const Text('New call')),
@@ -108,9 +106,7 @@ class _NewCallScreenState extends State<NewCallScreen> {
                         constraints: const BoxConstraints(minHeight: 70),
                         child: Center(
                           child: Text(
-                            _callId.isEmpty
-                                ? 'Call ID'
-                                : groupedId.toUpperCase(),
+                            _callId.isEmpty ? 'CIDN' : groupedId.toUpperCase(),
                             key: const ValueKey('call-id-display'),
                             textAlign: TextAlign.center,
                             style: theme.textTheme.headlineMedium?.copyWith(
@@ -125,7 +121,7 @@ class _NewCallScreenState extends State<NewCallScreen> {
                         ),
                       ),
                       Text(
-                        '${_callId.length}/32',
+                        '${_callId.length}/10',
                         key: const ValueKey('call-id-count'),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
@@ -147,38 +143,6 @@ class _NewCallScreenState extends State<NewCallScreen> {
                           ),
                         ),
                       const SizedBox(height: 16),
-                      // Keep all six hex keys in one balanced row on small phones.
-                      Row(
-                        children: [
-                          for (final letter in ['a', 'b', 'c', 'd', 'e', 'f'])
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                ),
-                                child: CupertinoButton(
-                                  key: ValueKey('dial-$letter'),
-                                  minimumSize: const Size(44, 44),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                  color: colors.surfaceContainerLowest,
-                                  borderRadius: BorderRadius.circular(10),
-                                  onPressed: () => _append(letter),
-                                  child: Text(
-                                    letter.toUpperCase(),
-                                    textScaler: TextScaler.noScaling,
-                                    style: theme.textTheme.bodyLarge?.copyWith(
-                                      color: colors.primary,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
                       for (final row in ['123', '456', '789'])
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -200,7 +164,7 @@ class _NewCallScreenState extends State<NewCallScreen> {
                             child: _DialKey(
                               key: const ValueKey('paste-call-id'),
                               icon: CupertinoIcons.doc_on_clipboard,
-                              tooltip: 'Paste Call ID',
+                              tooltip: 'Paste CIDN',
                               onPressed: _paste,
                               plain: true,
                             ),
