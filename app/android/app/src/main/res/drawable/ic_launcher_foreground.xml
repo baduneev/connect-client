@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CupertinoIcons.waveform (U+F894), cupertino_icons 1.0.8.
+     License: res/raw/cupertino_icons_license.txt -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.13197970"
+        android:scaleY="-0.13197970"
+        android:translateX="31.43147208"
+        android:translateY="79.34010152">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M125 10V374Q125 389 140.0 389.0Q155 389 155 374V10Q155 -5 140.0 -5.0Q125 -5 125 10ZM249 53V331Q249 346 264.0 346.0Q279 346 279 331V53Q279 38 264.0 38.0Q249 38 249 53ZM78 72Q71 72 66.5 76.5Q62 81 62 87V297Q62 303 66.5 307.5Q71 312 78 312Q93 312 93 297V87Q93 72 78 72ZM187 110V274Q187 289 202.0 289.0Q217 289 217 274V110Q217 95 202.0 95.0Q187 95 187 110ZM312 149V235Q312 250 327.0 250.0Q342 250 342 235V149Q342 134 327.0 134.0Q312 134 312 149ZM0 166V218Q0 233 15.0 233.0Q30 233 30 218V166Q30 151 15.0 151.0Q0 151 0 166Z" />
+    </group>
+</vector>
