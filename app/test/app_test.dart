@@ -81,6 +81,21 @@ void main() {
       await tapVisible(tester, find.byKey(const ValueKey('submit-account')));
       expect(find.text(testCidn), findsOneWidget);
       expect(find.byKey(const ValueKey('dialer')), findsNothing);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('connect/privacy'),
+        (_) async => null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('connect/privacy'),
+          null,
+        ),
+      );
+      await tapVisible(tester, find.text('Copy CIDN and codes'));
+      expect(
+        find.text('Copied. Save privately, then clear your clipboard.'),
+        findsOneWidget,
+      );
       await tapVisible(tester, find.byKey(const ValueKey('saved-codes')));
       await tapVisible(
         tester,
@@ -152,7 +167,7 @@ void main() {
   );
 
   testWidgets(
-    'numeric keypad caps, deletes and clears; settings preserves input',
+    'keypad caps, deletes and clears; Home and Settings preserve input',
     (tester) async {
       await tester.pumpWidget(testApp(tester));
       await tester.pumpAndSettle();
@@ -164,10 +179,19 @@ void main() {
         tester.widget<Text>(find.byKey(const ValueKey('call-id-display'))).data,
         '0123456789',
       );
+      await tapVisible(tester, find.byKey(const ValueKey('home-tab')));
+      expect(find.byKey(const ValueKey('account-home')), findsOneWidget);
+      expect(find.text('@alice'), findsOneWidget);
+      expect(find.text(testCidn), findsOneWidget);
       await menu(tester, 'open-settings');
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await tapVisible(tester, find.byKey(const ValueKey('keypad-tab')));
       expect(find.text('10/10'), findsOneWidget);
+      await tapVisible(tester, find.byKey(const ValueKey('home-tab')));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('dialer')), findsOneWidget);
       await tapVisible(tester, find.byKey(const ValueKey('delete-call-id')));
       expect(find.text('9/10'), findsOneWidget);
       await tester.longPress(find.byKey(const ValueKey('delete-call-id')));
@@ -321,6 +345,9 @@ void main() {
       await tester.pumpAndSettle();
       await enterPreview(tester);
       expect(tester.takeException(), isNull);
+      await tapVisible(tester, find.byKey(const ValueKey('home-tab')));
+      expect(tester.takeException(), isNull);
+      await tapVisible(tester, find.byKey(const ValueKey('keypad-tab')));
       await dial(tester, sampleCallId);
       await tapVisible(tester, find.byKey(const ValueKey('preview-call')));
       await tapVisible(

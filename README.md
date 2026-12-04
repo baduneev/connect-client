@@ -8,8 +8,9 @@ Create an account, save its CIDN and recovery codes, then log in with CIDN and
 password. Sessions persist securely for up to seven days. Logging in on another
 device revokes the previous session.
 
-After login, the app opens directly to the CIDN dialer, with account settings
-available from the top-right button. Call controls and notification/sound preferences
+After login, the app opens to Keypad, with Home and Keypad bottom tabs. Home shows
+your username and CIDN; account settings are available from the top-right button.
+Call controls and notification/sound preferences
 are still local previews.
 Real calling, audio and the native bridge are not connected. No PostgreSQL,
 backend credentials or `.env` belongs in this app.
@@ -54,6 +55,7 @@ make deps         # Resolve locked Flutter dependencies
 make run          # Launch the Android app
 make apk          # Build the debug APK
 make app-check    # Dart formatting, analyzer and widget tests
+make device-qa    # Live Android QA in a separate Connect QA install
 make native-test  # Build and run portable C++ tests
 make check        # Check and test both components
 make build        # Build the native library and debug APK
@@ -93,6 +95,14 @@ Makefile             All development commands
 against local contract fixtures. It does not modify production accounts.
 Device testing is still required for Android secure storage, clipboard protection,
 process restart and multiple-device behavior.
+
+For automated live-device checks, connect and unlock one Android device, then run
+`make device-qa` (Python 3 required). It creates a dedicated `qa_...` account on
+`API_BASE_URL`, installs **Connect QA** separately from your normal app, and runs
+account/UI checks followed by a real process-restart check. It restores the phone's
+stay-awake setting and revokes the final test session. The test account remains on
+the server because there is no account-deletion API. Sanitized logs are kept in
+ignored `.build/qa/`. With multiple devices, use `make device-qa DEVICE=DEVICE_ID`.
 
 Read [development notes](docs/development.md) before adding integration or changing
 build configuration. [AGENTS.md](AGENTS.md) contains concise coding-agent guidance.

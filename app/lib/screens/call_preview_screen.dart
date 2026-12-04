@@ -255,7 +255,7 @@ class _CallPreviewScreenState extends State<CallPreviewScreen> {
                             foregroundColor: Colors.white70,
                           ),
                           onPressed: () => Navigator.pop(context, true),
-                          child: const Text('Back to calls'),
+                          child: const Text('Back to keypad'),
                         ),
                         const SizedBox(height: 8),
                         Text(

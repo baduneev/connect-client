@@ -91,7 +91,11 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
                 'I have saved my CIDN and recovery codes privately.',
               ),
               value: _saved,
-              onChanged: (value) => setState(() => _saved = value ?? false),
+              onChanged: (value) {
+                // Copy feedback must not cover Continue after acknowledgement.
+                ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                setState(() => _saved = value ?? false);
+              },
             ),
             const SizedBox(height: 12),
             FilledButton(

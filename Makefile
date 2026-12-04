@@ -3,6 +3,7 @@ SHELL := /bin/bash
 FLUTTER ?= $(if $(wildcard $(CURDIR)/.tools/flutter/bin/flutter),$(CURDIR)/.tools/flutter/bin/flutter,flutter)
 DART ?= $(if $(wildcard $(CURDIR)/.tools/flutter/bin/dart),$(CURDIR)/.tools/flutter/bin/dart,dart)
 API_BASE_URL ?= https://connect.bibekjoshi01.com.np
+ADB ?= $(if $(ANDROID_HOME),$(ANDROID_HOME)/platform-tools/adb,adb)
 CLANG_FORMAT ?= clang-format
 ROOT_DIR := $(CURDIR)
 NATIVE_BUILD_DIR := $(ROOT_DIR)/.build/native
@@ -22,7 +23,7 @@ export ANDROID_HOME := $(ROOT_DIR)/.tools/android-sdk
 endif
 endif
 
-.PHONY: help deps run apk build check app-check format app-format native-build native-test native-check native-format native-format-check
+.PHONY: help deps run apk build check app-check device-qa format app-format native-build native-test native-check native-format native-format-check
 
 help:
 	@echo 'Run these commands from the connect-client root:'
@@ -32,6 +33,7 @@ help:
 	@echo '  make build         Build the native library and debug APK'
 	@echo '  make check         Check and test Flutter and native code'
 	@echo '  make app-check     Check Dart formatting, analyze and run widget tests'
+	@echo '  make device-qa     Live QA on an isolated Android install (creates a QA account)'
 	@echo '  make format        Format Dart and C++ source'
 	@echo '  make native-build  Build the portable C++ library'
 	@echo '  make native-test   Build and run host C++ tests'
@@ -49,14 +51,17 @@ apk: deps
 build: native-build apk
 
 app-check: deps
-	cd app && "$(DART)" format --output=none --set-exit-if-changed lib test
+	cd app && "$(DART)" format --output=none --set-exit-if-changed lib test integration_test
 	cd app && "$(FLUTTER)" analyze --no-pub --fatal-infos
 	cd app && "$(FLUTTER)" test --no-pub
+
+device-qa: deps
+	python3 scripts/device_qa.py --flutter "$(FLUTTER)" --adb "$(ADB)" --device "$(DEVICE)" --api "$(API_BASE_URL)"
 
 check: native-check app-check
 
 app-format:
-	cd app && "$(DART)" format lib test
+	cd app && "$(DART)" format lib test integration_test
 
 format: native-format app-format
 

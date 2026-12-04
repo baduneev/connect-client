@@ -25,8 +25,10 @@ mutation retries exist. Late profile results cannot overwrite a newer auth mutat
 A failed secure-storage write keeps the current session and signup codes in memory
 and warns that login will be needed after restart; there is no plaintext fallback.
 
-The signed-in home contains only the CIDN dialer and a settings button. Favorites,
-recents, contacts, contact editing and blocking are not part of the app. Dialer input,
+Signed-in navigation has Keypad and Home bottom tabs plus a settings button. Keypad
+is the initial tab and retains its input across tab changes. Home displays the real
+account username and CIDN. Favorites, recents, contacts, contact editing and blocking
+are not part of the app. Dialer input,
 call controls and notification/sound preferences are local preview state and reset
 on restart/logout. CIDNs throughout the UI are ten-digit strings.
 No calls, sounds, microphone access or notifications are implemented. Native code
@@ -73,6 +75,25 @@ based on the pinned contract; screen tests inject fake account responses. Neithe
 establishes production or physical-device acceptance. Host/native checks use
 `make native-check`; Android lint and native cross-compilation are also configured
 in `.github/workflows/validate.yml`.
+
+`make device-qa` is opt-in live QA, not part of CI or `make app-check`. It runs
+`app/integration_test/live_auth_test.dart` and then `restart_test.dart` on an
+authorized Android device. Gradle's `connectQa` property gives debug builds a
+separate `.qa` application ID and label; each test verifies that process identity
+before touching data. The normal app's account and storage are not modified.
+QA disables autofill only in that isolated debug activity so generated credentials
+cannot enter the user's password manager. Its debug-only privacy probe returns
+focus/screenshot/clipboard flags, never clipboard contents. Test diagnostics redact
+tokens, generated secrets and recovery codes before writing private ignored logs.
+
+The live suite covers signup/password screening, code acknowledgement/copy,
+Home/Keypad navigation, clipboard input, local settings, username changes, logout,
+recovery/replay, password changes and independent-client session replacement.
+It verifies actual encrypted preferences and restores the same token after an
+explicit Android process stop. Offline startup uses an unreachable local test
+endpoint; expiry uses an injected future clock without changing the phone clock.
+Those checks establish client behavior, not seven days of elapsed production time.
+Calling, audio, notification delivery and keypad tones remain unimplemented.
 
 Android CI uses `:app:lintDebug` to validate the application. Running unqualified
 `lintDebug` also runs each third-party plugin's standalone checks. Secure storage

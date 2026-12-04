@@ -17,6 +17,7 @@ android {
     defaultConfig {
         // Provisional development identifier; approve the release identifier later.
         applicationId = "dev.connect.connect_mobile"
+        manifestPlaceholders["appLabel"] = "Connect"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -27,6 +28,16 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    // Opt-in isolated device QA install. The normal app and its session stay intact.
+    buildTypes {
+        getByName("debug") {
+            if (providers.gradleProperty("connectQa").orNull == "true") {
+                applicationIdSuffix = ".qa"
+                manifestPlaceholders["appLabel"] = "Connect QA"
+            }
+        }
     }
 
     // Release signing is intentionally unconfigured. Stage 0 supports debug APKs.

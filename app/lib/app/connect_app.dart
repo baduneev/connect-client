@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 
 import '../models/app_preferences.dart';
+import '../screens/home_screen.dart';
 import '../screens/new_call_screen.dart';
 import '../screens/profile_screen.dart';
 import '../auth/auth_api.dart';
@@ -169,6 +170,7 @@ class _AppHome extends StatefulWidget {
 
 class _AppHomeState extends State<_AppHome> {
   final _preferences = AppPreferences();
+  int _selectedPage = 0;
 
   void _settings() => Navigator.of(context).push<void>(
     MaterialPageRoute(
@@ -186,36 +188,78 @@ class _AppHomeState extends State<_AppHome> {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Connect'),
-      actions: [
-        IconButton(
-          key: const ValueKey('open-settings'),
-          tooltip: 'Settings',
-          icon: const Icon(CupertinoIcons.person_crop_circle),
-          onPressed: _settings,
-        ),
-        const SizedBox(width: 8),
-      ],
-    ),
-    body: SafeArea(
-      child: Column(
-        children: [
-          if (widget.auth.warning != null)
-            MaterialBanner(
-              content: Text(widget.auth.warning!),
-              actions: [
-                TextButton(
-                  onPressed: widget.auth.validateSession,
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
-          const Expanded(
-            child: NewCallScreen(key: ValueKey('dialer'), embedded: true),
+  Widget build(BuildContext context) => PopScope(
+    canPop: _selectedPage == 0,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && _selectedPage != 0) setState(() => _selectedPage = 0);
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        actions: [
+          IconButton(
+            key: const ValueKey('open-settings'),
+            tooltip: 'Settings',
+            icon: const Icon(CupertinoIcons.person_crop_circle),
+            onPressed: _settings,
           ),
+          const SizedBox(width: 8),
         ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            if (widget.auth.warning != null)
+              MaterialBanner(
+                content: Text(widget.auth.warning!),
+                actions: [
+                  TextButton(
+                    onPressed: widget.auth.validateSession,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            Expanded(
+              child: IndexedStack(
+                index: _selectedPage,
+                children: [
+                  const NewCallScreen(key: ValueKey('dialer'), embedded: true),
+                  HomeScreen(username: widget.username, cidn: widget.cidn),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: CupertinoTabBar(
+          currentIndex: _selectedPage,
+          height: 56,
+          iconSize: 25,
+          activeColor: Theme.of(context).colorScheme.primary,
+          inactiveColor: Theme.of(context).colorScheme.onSurfaceVariant,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          border: Border(
+            top: BorderSide(
+              color: Theme.of(context).colorScheme.outlineVariant,
+              width: .5,
+            ),
+          ),
+          onTap: (index) => setState(() => _selectedPage = index),
+          items: const [
+            BottomNavigationBarItem(
+              icon: Icon(
+                CupertinoIcons.circle_grid_3x3_fill,
+                key: ValueKey('keypad-tab'),
+              ),
+              label: 'Keypad',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(CupertinoIcons.house_fill, key: ValueKey('home-tab')),
+              label: 'Home',
+            ),
+          ],
+        ),
       ),
     ),
   );

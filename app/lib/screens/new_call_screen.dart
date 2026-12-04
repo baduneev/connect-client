@@ -83,7 +83,6 @@ class _NewCallScreenState extends State<NewCallScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final groupedId = _callId;
     return Scaffold(
       backgroundColor: colors.surface,
       appBar: widget.embedded ? null : AppBar(title: const Text('New call')),
@@ -103,19 +102,27 @@ class _NewCallScreenState extends State<NewCallScreen> {
                     children: [
                       const SizedBox(height: 8),
                       ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 70),
+                        constraints: const BoxConstraints(minHeight: 80),
                         child: Center(
-                          child: Text(
-                            _callId.isEmpty ? 'CIDN' : groupedId.toUpperCase(),
-                            key: const ValueKey('call-id-display'),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              fontSize: _callId.isEmpty ? 28 : 22,
-                              fontWeight: FontWeight.w400,
-                              letterSpacing: -.6,
-                              color: _callId.isEmpty
-                                  ? colors.onSurfaceVariant
-                                  : colors.onSurface,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              _callId.isEmpty ? 'CIDN' : _callId,
+                              key: const ValueKey('call-id-display'),
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                fontSize: _callId.isEmpty ? 28 : 40,
+                                fontWeight: FontWeight.w500,
+                                letterSpacing: .2,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: _callId.isEmpty
+                                    ? colors.onSurfaceVariant
+                                    : colors.onSurface,
+                              ),
                             ),
                           ),
                         ),
@@ -201,14 +208,6 @@ class _NewCallScreenState extends State<NewCallScreen> {
                         ),
                         icon: const Icon(CupertinoIcons.phone_fill),
                         iconSize: 32,
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        'Design preview · No call is placed',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
                       ),
                     ],
                   ),
